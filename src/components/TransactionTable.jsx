@@ -124,7 +124,7 @@ export default function TransactionTable({
         className="table-container"
         style={{ maxHeight: `${tableMaxHeight}px` }}
       >
-        <table className="table w-full bg-white rounded-lg shadow-sm">
+        <table className="table w-full bg-surface rounded-lg">
           <thead>
             <tr>
               <th className="th" style={{ width: '90px', minWidth: '90px' }}>วันที่</th>
@@ -223,15 +223,19 @@ export default function TransactionTable({
                   <td className="td text-center" style={{ width: '130px' }}>
                     {isEditing ? (
                       <div className="flex gap-1 justify-center items-center">
-                        <button className="btn bg-success hover:bg-success/90 text-white text-xs px-2 py-1 rounded font-medium"
-                          onClick={saveEdit}>
+                        <button
+                          className="btn bg-success hover:bg-success/90 text-white text-xs px-2 py-1 rounded font-medium"
+                          onClick={saveEdit}
+                        >
                           บันทึก
                         </button>
-                        <button className="btn bg-text-secondary/70 hover:bg-text-secondary/90 text-white text-xs px-2 py-1 rounded font-medium"
-                          onClick={cancelEdit}>
+                        <button
+                          className="btn btn-cancel text-xs px-2 py-1 rounded font-medium"
+                          onClick={cancelEdit}
+                        >
                           ยกเลิก
                         </button>
-                      </div>
+                      </div>  
                     ) : (
                       <div className="flex gap-1 justify-center">
                         <button className="btn bg-secondary hover:bg-secondary/90 text-white text-xs px-3 py-1.5 rounded-md transition-colors"

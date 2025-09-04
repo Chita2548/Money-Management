@@ -6,8 +6,10 @@ import Charts from "./components/Charts.jsx";
 import TransactionTable from "./components/TransactionTable.jsx";
 import { ThemeProvider } from './contexts/ThemeContext';
 import ThemeSwitcher from './contexts/ThemeSwitcher.jsx';
+import CategoryManager from "./components/CategoryManager.jsx";
+import DarkModeToggle from  "./contexts/DarkModeToggle.jsx"
 
-const CATEGORIES = [
+const DEFAULT_CATEGORIES = [
   "ทั่วไป", "อาหาร", "เดินทาง", "บิลจ่าย", "สุขภาพ", "บันเทิง", "ช้อปปิ้ง", "งาน/รายได้"
 ];
 
@@ -28,61 +30,84 @@ function monthKey(d) {
 }
 function expandFixedCosts(fixedCosts, start, end) {
   const rows = [];
-  const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+  const startMonthCursor = new Date(start.getFullYear(), start.getMonth(), 1);
   const endMonth = monthKey(end);
-  while (monthKey(cursor) <= endMonth) {
-    for (const fc of fixedCosts) {
-      const maxDay = daysInMonth(cursor.getFullYear(), cursor.getMonth());
-      const day = Math.min(Number(fc.payDay || 1), maxDay);
-      const date = new Date(cursor.getFullYear(), cursor.getMonth(), day);
-      if (date >= start && date <= end) {
+
+  for (const fc of fixedCosts) {
+    const freq = fc.frequency || "monthly";
+
+    if (freq === "monthly") {
+      const cursor = new Date(startMonthCursor);
+      while (monthKey(cursor) <= endMonth) {
+        const maxDay = daysInMonth(cursor.getFullYear(), cursor.getMonth());
+        const day = Math.min(Number(fc.payDay || 1), maxDay);
+        const date = new Date(cursor.getFullYear(), cursor.getMonth(), day);
+        if (date >= start && date <= end) {
+          rows.push({
+            id: `fix:${fc.id}:${formatDate(date)}`,
+            fixedId: fc.id,
+            date: formatDate(date),
+            type: "expense",
+            category: fc.category || "บิลประจำ",
+            note: `${fc.name} (Fix · รายเดือน)`,
+            amount: Number(fc.amount || 0),
+            isFixed: true,
+          });
+        }
+        cursor.setMonth(cursor.getMonth() + 1, 1);
+      }
+    } else {
+      // weekly: weeklyDay 1..7 => JS getDay 1..6,0
+      const jsDay = (Number(fc.weeklyDay || 1) % 7); // 1=Mon..6=Sat, 0=Sun
+      const d = new Date(start);
+      d.setHours(0,0,0,0);
+      // find first desired weekday >= start
+      while (d.getDay() !== jsDay) d.setDate(d.getDate() + 1);
+      while (d <= end) {
         rows.push({
-          id: `fix:${fc.id}:${formatDate(date)}`,
+          id: `fix:${fc.id}:${formatDate(d)}`,
           fixedId: fc.id,
-          date: formatDate(date),
+          date: formatDate(d),
           type: "expense",
           category: fc.category || "บิลประจำ",
-          note: `${fc.name} (Fix)`,
+          note: `${fc.name} (Fix · รายสัปดาห์)`,
           amount: Number(fc.amount || 0),
           isFixed: true,
         });
+        d.setDate(d.getDate() + 7);
       }
     }
-    cursor.setMonth(cursor.getMonth() + 1, 1);
   }
   return rows;
 }
 
 function AppContent() {
-  const [data, setData] = useState({ transactions: [], fixedCosts: [] });
-  const [filters, setFilters] = useState({
-    from: "", to: "", type: "all", category: "all", keyword: "",
-  });
+  const [data, setData] = useState({ transactions: [], fixedCosts: [], categories: DEFAULT_CATEGORIES });
+  const [filters, setFilters] = useState({ from: "", to: "", type: "all", category: "all", keyword: "" });
   const [editingFixedId, setEditingFixedId] = useState(null);
+  const [openCatManager, setOpenCatManager] = useState(false);
 
   useEffect(() => {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      try { setData(JSON.parse(raw)); } catch { }
+      try {
+        const obj = JSON.parse(raw);
+        setData({
+          transactions: obj.transactions || [],
+          fixedCosts: obj.fixedCosts || [],
+          categories: obj.categories && obj.categories.length ? obj.categories : DEFAULT_CATEGORIES
+        });
+      } catch {}
     }
   }, []);
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   }, [data]);
 
-  const fixedCostMonthlySum = useMemo(
-    () => data.fixedCosts.reduce((s, f) => s + Number(f.amount || 0), 0),
-    [data.fixedCosts]
-  );
-
   const { startDate, endDate } = useMemo(() => {
     const today = new Date();
-    const start = filters.from
-      ? new Date(filters.from)
-      : new Date(today.getFullYear(), today.getMonth(), 1);
-    const end = filters.to
-      ? new Date(filters.to)
-      : new Date(today.getFullYear(), today.getMonth() + 1, 0);
+    const start = filters.from ? new Date(filters.from) : new Date(today.getFullYear(), today.getMonth(), 1);
+    const end = filters.to ? new Date(filters.to) : new Date(today.getFullYear(), today.getMonth() + 1, 0);
     start.setHours(0, 0, 0, 0);
     end.setHours(23, 59, 59, 999);
     return { startDate: start, endDate: end };
@@ -115,11 +140,7 @@ function AppContent() {
       if (t.type === "income") income += Number(t.amount);
       else expense += Number(t.amount);
     }
-    return {
-      income,
-      expenseWithFix: expense,
-      balance: income - expense,
-    };
+    return { income, expenseWithFix: expense, balance: income - expense };
   }, [filteredItems]);
 
   const chartData = useMemo(() => {
@@ -148,7 +169,7 @@ function AppContent() {
     }));
   };
   const removeTransaction = (id) => {
-    setData(prev => ({ ...prev, transactions: prev.transactions.filter(t => t.id !== id) }));
+    setData(prev => ({ ...prev, transactions: prev.transactions.filter(t => t.id !== id) })); 
   };
 
   const addFixedCost = (f) => {
@@ -156,7 +177,9 @@ function AppContent() {
       id: crypto.randomUUID(),
       name: f.name,
       amount: Number(f.amount),
+      frequency: f.frequency || "monthly",
       payDay: Number(f.payDay || 1),
+      weeklyDay: Number(f.weeklyDay || 1),
       category: f.category || "บิลประจำ",
     };
     setData(prev => ({ ...prev, fixedCosts: [fc, ...prev.fixedCosts] }));
@@ -166,7 +189,14 @@ function AppContent() {
       ...prev,
       fixedCosts: prev.fixedCosts.map(fc =>
         fc.id === id
-          ? { ...fc, ...changes, amount: Number(changes.amount ?? fc.amount), payDay: Number(changes.payDay ?? fc.payDay) }
+          ? {
+              ...fc,
+              ...changes,
+              amount: Number(changes.amount ?? fc.amount),
+              payDay: Number(changes.payDay ?? fc.payDay),
+              weeklyDay: Number(changes.weeklyDay ?? fc.weeklyDay),
+              frequency: changes.frequency || fc.frequency || "monthly",
+            }
           : fc
       ),
     }));
@@ -187,8 +217,13 @@ function AppContent() {
     const text = await file.text();
     try {
       const obj = JSON.parse(text);
-      if (obj.transactions && obj.fixedCosts) setData(obj);
-      else alert("ไฟล์ไม่ถูกต้อง");
+      if (obj.transactions && obj.fixedCosts) {
+        setData({
+          transactions: obj.transactions || [],
+          fixedCosts: obj.fixedCosts || [],
+          categories: obj.categories && obj.categories.length ? obj.categories : DEFAULT_CATEGORIES
+        });
+      } else alert("ไฟล์ไม่ถูกต้อง");
     } catch {
       alert("อ่านไฟล์ไม่สำเร็จ");
     } finally {
@@ -197,8 +232,9 @@ function AppContent() {
   };
   const resetAll = () => {
     if (confirm("ล้างข้อมูลทั้งหมด?")) {
-      setData({ transactions: [], fixedCosts: [] });
-      localStorage.removeItem(STORAGE_KEY);
+      const reset = { transactions: [], fixedCosts: [], categories: DEFAULT_CATEGORIES };
+      setData(reset);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(reset));
     }
   };
 
@@ -206,17 +242,23 @@ function AppContent() {
     return [...filteredItems].sort((a, b) => b.date.localeCompare(a.date));
   }, [filteredItems]);
 
+  const saveCategories = (cats) => {
+    setData(prev => ({ ...prev, categories: cats }));
+  };
+
+  // รวม Fix cost เฉพาะที่เกิดขึ้นในช่วงวันที่ที่เลือก (รองรับรายสัปดาห์)
+  const fixedRowsSum = useMemo(() => fixedRows.reduce((s, r) => s + Number(r.amount), 0), [fixedRows]);
+
   return (
     <div className="min-h-screen bg-background text-text-primary">
       <header className="sticky top-0 z-20 bg-surface/80 backdrop-blur border-b border-border-color">
         <div className="mx-auto max-w-7xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-4">
-            <h1 className="text-xl font-bold text-primary">
-              รายรับ-รายจ่ายส่วนบุคคล
-            </h1>
+            <h1 className="text-xl font-bold text-primary">รายรับ-รายจ่ายส่วนบุคคล</h1>
             <span className="badge bg-primary-light text-primary border border-primary/20">LocalStorage · Offline</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <DarkModeToggle / >
             <ThemeSwitcher />
             <button className="btn bg-primary-light text-primary hover:bg-primary/20 text-xs" onClick={exportJSON}>Export JSON</button>
             <label className="btn bg-primary-light text-primary hover:bg-primary/20 text-xs cursor-pointer">
@@ -232,15 +274,16 @@ function AppContent() {
         <div className="grid lg:grid-cols-5 gap-8">
           <section className="card lg:col-span-2">
             <AddTransactionForm
-              categories={CATEGORIES}
+              categories={data.categories}
               onAddTransaction={addTransaction}
               onAddFixedCost={addFixedCost}
               onUpdateFixedCost={updateFixedCost}
               onRemoveFixedCost={removeFixedCost}
-              fixedCostSum={fixedCostMonthlySum}
+              fixedCostSum={fixedRowsSum}
               fixedCosts={data.fixedCosts}
               editingFixedId={editingFixedId}
               onClearEditing={() => setEditingFixedId(null)}
+              onManageCategories={() => setOpenCatManager(true)}
             />
           </section>
 
@@ -253,7 +296,7 @@ function AppContent() {
                 chartData={chartData}
                 filters={filters}
                 setFilters={setFilters}
-                categories={CATEGORIES}
+                categories={data.categories}
               />
             </div>
           </section>
@@ -270,6 +313,13 @@ function AppContent() {
           <p className="muted mt-3 text-center">ข้อมูลเก็บใน LocalStorage · ส่งออก/นำเข้าเป็น JSON ได้จากด้านบน</p>
         </section>
       </main>
+
+      <CategoryManager
+        open={openCatManager}
+        categories={data.categories}
+        onSave={saveCategories}
+        onClose={() => setOpenCatManager(false)}
+      />
     </div>
   );
 }
