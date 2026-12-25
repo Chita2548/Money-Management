@@ -1,25 +1,16 @@
 @import "tailwindcss";
 
-/* คอมโพเนนต์/ยูทิลิตี้สำหรับธีมชมพูอ่อน */
-@layer components {
-  .card { @apply bg-white border border-pink-100 rounded-xl shadow-sm p-4; }
-  .section-title { @apply text-base font-semibold text-pink-900; }
-  .muted { @apply text-sm text-pink-700/70; }
-
-  .btn { @apply inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium shadow-sm transition focus:outline-none focus:ring-2 focus:ring-pink-300 disabled:opacity-50; }
-  .btn-primary { @apply bg-pink-500 text-white hover:bg-pink-600; }
-  .btn-soft { @apply bg-pink-50 text-pink-700 border border-pink-200 hover:bg-pink-100; }
-  .btn-danger { @apply bg-rose-500 text-white hover:bg-rose-600; }
-
-  .badge { @apply inline-flex items-center rounded-full bg-pink-100 text-pink-700 px-2.5 py-0.5 text-xs font-medium; }
-
-  .input, .select, .textarea {
-    @apply w-full rounded-lg border border-pink-200 bg-white px-3 py-2 text-sm shadow-sm
-           focus:border-pink-300 focus:ring-2 focus:ring-pink-200;
-  }
-  .label { @apply text-sm font-medium text-pink-900; }
-
-  .table { @apply w-full text-sm; }
-  .th { @apply text-left text-pink-900 font-semibold py-3; }
-  .td { @apply py-3 text-pink-900/90; }
+@theme inline {
+  --color-primary: var(--color-primary);
+  --color-primary-hover: var(--color-primary-hover);
+  --color-primary-light: var(--color-primary-light);
+  --color-secondary: var(--color-secondary);
+  --color-success: var(--color-success);
+  --color-error: var(--color-error);
+  --color-warning: var(--color-warning);
+  --color-background: var(--color-background);
+  --color-surface: var(--color-surface);
+  --color-text-primary: var(--color-text);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-border-color: var(--color-border);
 }

@@ -1,5 +1,4 @@
-import React from 'react';
-import { useTheme } from './ThemeContext';
+import { useTheme } from "./useTheme";
 
 export default function DarkModeToggle() {
   const { isDark, toggleMode } = useTheme();
